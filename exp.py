@@ -1,165 +1,127 @@
 
-import requests
-from bs4 import BeautifulSoup
-import json
-import time
+import random
+import re
 
-# Website URL
-BASE_URL = "https://quotes.toscrape.com/"
+# -------------------------------
+# NUMBER GUESSING GAME
+# -------------------------------
 
-# Headers to identify the scraper
-HEADERS = {
-    "User-Agent": "EducationalWebScraper/1.0"
-}
+def guessing_game():
 
-# Store extracted quotes
-all_quotes = []
+    print("\n===== NUMBER GUESSING GAME =====")
 
-# Function to scrape quotes
-def scrape_quotes():
+    secret_number = random.randint(1, 100)
+    attempts = 0
+    max_attempts = 10
 
-    page_number = 1
+    print("Guess a number between 1 and 100.")
+    print("You have 10 attempts!")
 
-    while True:
-
-        url = f"{BASE_URL}page/{page_number}/"
-
-        print(f"\nScraping page {page_number}...")
+    while attempts < max_attempts:
 
         try:
-            # Send HTTP request
-            response = requests.get(
-                url,
-                headers=HEADERS,
-                timeout=10
-            )
+            guess = int(input("\nEnter your guess: "))
 
-            # Check HTTP status
-            response.raise_for_status()
+            if guess < 1 or guess > 100:
+                print("Please enter a number between 1 and 100.")
+                continue
 
-            # Parse HTML content
-            soup = BeautifulSoup(
-                response.text,
-                "html.parser"
-            )
+            attempts += 1
 
-            # Find all quote containers
-            quotes = soup.select("div.quote")
+            if guess == secret_number:
+                score = (max_attempts - attempts + 1) * 10
 
-            # Stop if no quotes are available
-            if not quotes:
-                print("No more quotes found.")
-                break
+                print("\nCongratulations! You guessed correctly!")
+                print("Number:", secret_number)
+                print("Attempts:", attempts)
+                print("Your score:", score)
+                return
 
-            # Extract quote information
-            for item in quotes:
+            elif guess < secret_number:
+                print("Too low! Try a higher number.")
 
-                quote_element = item.select_one("span.text")
-                author_element = item.select_one("small.author")
+            else:
+                print("Too high! Try a lower number.")
 
-                # Check missing elements
-                if quote_element is None or author_element is None:
-                    continue
+            print("Attempts remaining:", max_attempts - attempts)
 
-                quote_text = quote_element.get_text(strip=True)
-                author_name = author_element.get_text(strip=True)
+        except ValueError:
+            print("Invalid input! Enter a valid number.")
 
-                # Extract tags
-                tag_elements = item.select("a.tag")
-
-                tags = [
-                    tag.get_text(strip=True)
-                    for tag in tag_elements
-                ]
-
-                # Store data
-                quote_data = {
-                    "quote": quote_text,
-                    "author": author_name,
-                    "tags": tags
-                }
-
-                all_quotes.append(quote_data)
-
-                print(f"Quote: {quote_text}")
-                print(f"Author: {author_name}")
-                print("-" * 50)
-
-            # Move to next page
-            page_number += 1
-
-            # Wait before next request
-            time.sleep(1)
-
-        except requests.exceptions.Timeout:
-            print("Request timed out.")
-            break
-
-        except requests.exceptions.HTTPError as error:
-            print("HTTP Error:", error)
-            break
-
-        except requests.exceptions.RequestException as error:
-            print("Request failed:", error)
-            break
-
-        except Exception as error:
-            print("Unexpected error:", error)
-            break
+    print("\nGame Over!")
+    print("The correct number was:", secret_number)
+    print("Your score: 0")
 
 
-# Function to save data as JSON
-def save_to_json():
+# -------------------------------
+# WORD COUNTER
+# -------------------------------
+
+def word_counter():
+
+    print("\n===== WORD COUNTER =====")
+
+    filename = input("Enter the text file name: ")
 
     try:
-        with open("quotes.json", "w", encoding="utf-8") as file:
+        with open(filename, "r", encoding="utf-8") as file:
+            text = file.read()
 
-            json.dump(
-                all_quotes,
-                file,
-                indent=4,
-                ensure_ascii=False
-            )
+        words = re.findall(r"\b[\w']+\b", text.lower())
 
-        print("\nData successfully saved to quotes.json")
+        if not words:
+            print("The file is empty or contains no words.")
+            return
 
-    except OSError as error:
-        print("File saving error:", error)
+        word_frequency = {}
+
+        for word in words:
+            word_frequency[word] = word_frequency.get(word, 0) + 1
+
+        sorted_words = sorted(
+            word_frequency.items(),
+            key=lambda item: item[1],
+            reverse=True
+        )
+
+        print("\nTotal words:", len(words))
+        print("Unique words:", len(word_frequency))
+
+        print("\nMost Common Words:")
+
+        for word, count in sorted_words[:10]:
+            print(word, ":", count)
+
+    except FileNotFoundError:
+        print("File not found! Please check the filename.")
+
+    except OSError:
+        print("Unable to read the file.")
 
 
-# Function to display first 20 records
-def display_records():
+# -------------------------------
+# MAIN MENU
+# -------------------------------
 
-    print("\nFIRST 20 EXTRACTED QUOTES")
-    print("=" * 60)
+while True:
 
-    for index, quote in enumerate(all_quotes[:20], start=1):
+    print("\n========== PYTHON PROJECT ==========")
+    print("1. Number Guessing Game")
+    print("2. Word Counter")
+    print("3. Exit")
 
-        print(f"\nRecord {index}")
-        print("Quote:", quote["quote"])
-        print("Author:", quote["author"])
-        print("Tags:", ", ".join(quote["tags"]))
+    choice = input("Enter your choice: ")
 
+    if choice == "1":
+        guessing_game()
 
-# Main function
-def main():
+    elif choice == "2":
+        word_counter()
 
-    print("=" * 50)
-    print("     WEB SCRAPER - QUOTES COLLECTION")
-    print("=" * 50)
-
-    scrape_quotes()
-
-    if all_quotes:
-        save_to_json()
-        display_records()
-
-        print("\nTotal quotes extracted:", len(all_quotes))
+    elif choice == "3":
+        print("Thank you for using the program!")
+        break
 
     else:
-        print("No quotes were extracted.")
-
-
-# Program execution
-if __name__ == "__main__":
-    main()
+        print("Invalid choice! Please select 1, 2 or 3.")
+    
