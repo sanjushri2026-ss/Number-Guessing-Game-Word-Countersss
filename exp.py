@@ -1,235 +1,165 @@
-import csv
-import os
-from datetime import datetime
-from collections import defaultdict
 
-FILE_NAME = "expenses.csv"
-FIELDNAMES = ["date", "category", "description", "amount"]
+import requests
+from bs4 import BeautifulSoup
+import json
+import time
 
+# Website URL
+BASE_URL = "https://quotes.toscrape.com/"
 
-def create_file():
-    if not os.path.exists(FILE_NAME):
-        with open(FILE_NAME, "w", newline="", encoding="utf-8") as file:
-            writer = csv.DictWriter(file, fieldnames=FIELDNAMES)
-            writer.writeheader()
+# Headers to identify the scraper
+HEADERS = {
+    "User-Agent": "EducationalWebScraper/1.0"
+}
 
+# Store extracted quotes
+all_quotes = []
 
-def read_expenses():
-    create_file()
-    expenses = []
+# Function to scrape quotes
+def scrape_quotes():
 
-    with open(FILE_NAME, "r", newline="", encoding="utf-8") as file:
-        reader = csv.DictReader(file)
-
-        for row in reader:
-            try:
-                datetime.strptime(row["date"], "%Y-%m-%d")
-
-                amount = float(row["amount"])
-                if amount <= 0:
-                    continue
-
-                category = row["category"].strip()
-                description = row["description"].strip()
-
-                if not category or not description:
-                    continue
-
-                expenses.append({
-                    "date": row["date"],
-                    "category": category,
-                    "description": description,
-                    "amount": amount
-                })
-
-            except (ValueError, TypeError, KeyError):
-                print("Skipping invalid expense record.")
-
-    return expenses
-
-
-def save_expense(expense):
-    create_file()
-
-    with open(FILE_NAME, "a", newline="", encoding="utf-8") as file:
-        writer = csv.DictWriter(file, fieldnames=FIELDNAMES)
-        writer.writerow(expense)
-
-
-def add_expense():
-    print("\n--- Add Expense ---")
+    page_number = 1
 
     while True:
-        date_text = input("Date (YYYY-MM-DD): ")
+
+        url = f"{BASE_URL}page/{page_number}/"
+
+        print(f"\nScraping page {page_number}...")
 
         try:
-            datetime.strptime(date_text, "%Y-%m-%d")
+            # Send HTTP request
+            response = requests.get(
+                url,
+                headers=HEADERS,
+                timeout=10
+            )
+
+            # Check HTTP status
+            response.raise_for_status()
+
+            # Parse HTML content
+            soup = BeautifulSoup(
+                response.text,
+                "html.parser"
+            )
+
+            # Find all quote containers
+            quotes = soup.select("div.quote")
+
+            # Stop if no quotes are available
+            if not quotes:
+                print("No more quotes found.")
+                break
+
+            # Extract quote information
+            for item in quotes:
+
+                quote_element = item.select_one("span.text")
+                author_element = item.select_one("small.author")
+
+                # Check missing elements
+                if quote_element is None or author_element is None:
+                    continue
+
+                quote_text = quote_element.get_text(strip=True)
+                author_name = author_element.get_text(strip=True)
+
+                # Extract tags
+                tag_elements = item.select("a.tag")
+
+                tags = [
+                    tag.get_text(strip=True)
+                    for tag in tag_elements
+                ]
+
+                # Store data
+                quote_data = {
+                    "quote": quote_text,
+                    "author": author_name,
+                    "tags": tags
+                }
+
+                all_quotes.append(quote_data)
+
+                print(f"Quote: {quote_text}")
+                print(f"Author: {author_name}")
+                print("-" * 50)
+
+            # Move to next page
+            page_number += 1
+
+            # Wait before next request
+            time.sleep(1)
+
+        except requests.exceptions.Timeout:
+            print("Request timed out.")
             break
-        except ValueError:
-            print("Invalid date. Please enter YYYY-MM-DD.")
 
-    category = input("Category: ").strip()
-
-    while not category:
-        print("Category cannot be empty.")
-        category = input("Category: ").strip()
-
-    description = input("Description: ").strip()
-
-    while not description:
-        print("Description cannot be empty.")
-        description = input("Description: ").strip()
-
-    while True:
-        try:
-            amount = float(input("Amount: ₹"))
-
-            if amount <= 0:
-                print("Amount must be greater than zero.")
-                continue
-
+        except requests.exceptions.HTTPError as error:
+            print("HTTP Error:", error)
             break
 
-        except ValueError:
-            print("Please enter a valid amount.")
+        except requests.exceptions.RequestException as error:
+            print("Request failed:", error)
+            break
 
-    expense = {
-        "date": date_text,
-        "category": category,
-        "description": description,
-        "amount": amount
-    }
-
-    save_expense(expense)
-
-    print("\nExpense added successfully!")
+        except Exception as error:
+            print("Unexpected error:", error)
+            break
 
 
-def view_expenses(expenses=None):
-    print("\n--- Expense Records ---")
+# Function to save data as JSON
+def save_to_json():
 
-    if expenses is None:
-        expenses = read_expenses()
+    try:
+        with open("quotes.json", "w", encoding="utf-8") as file:
 
-    if not expenses:
-        print("No expenses found.")
-        return
+            json.dump(
+                all_quotes,
+                file,
+                indent=4,
+                ensure_ascii=False
+            )
 
-    print(f"{'Date':<12} {'Category':<15} {'Description':<25} {'Amount':>12}")
-    print("-" * 68)
+        print("\nData successfully saved to quotes.json")
 
-    for item in expenses:
-        print(
-            f"{item['date']:<12} "
-            f"{item['category']:<15} "
-            f"{item['description'][:24]:<25} "
-            f"{item['amount']:>12.2f}"
-        )
-
-    total = sum(item["amount"] for item in expenses)
-
-    print("-" * 68)
-    print(f"Total Expenses: ₹{total:.2f}")
+    except OSError as error:
+        print("File saving error:", error)
 
 
-def filter_expenses():
-    expenses = read_expenses()
+# Function to display first 20 records
+def display_records():
 
-    if not expenses:
-        print("No expenses available.")
-        return
+    print("\nFIRST 20 EXTRACTED QUOTES")
+    print("=" * 60)
 
-    print("\n1. Filter by Category")
-    print("2. Filter by Date")
+    for index, quote in enumerate(all_quotes[:20], start=1):
 
-    choice = input("Enter your choice: ")
+        print(f"\nRecord {index}")
+        print("Quote:", quote["quote"])
+        print("Author:", quote["author"])
+        print("Tags:", ", ".join(quote["tags"]))
 
-    if choice == "1":
-        category = input("Enter category: ").strip().lower()
 
-        filtered = [
-            e for e in expenses
-            if e["category"].lower() == category
-        ]
+# Main function
+def main():
 
-    elif choice == "2":
-        date_text = input("Enter date (YYYY-MM-DD): ")
+    print("=" * 50)
+    print("     WEB SCRAPER - QUOTES COLLECTION")
+    print("=" * 50)
 
-        try:
-            datetime.strptime(date_text, "%Y-%m-%d")
-        except ValueError:
-            print("Invalid date format.")
-            return
+    scrape_quotes()
 
-        filtered = [
-            e for e in expenses
-            if e["date"] == date_text
-        ]
+    if all_quotes:
+        save_to_json()
+        display_records()
+
+        print("\nTotal quotes extracted:", len(all_quotes))
 
     else:
-        print("Invalid choice.")
-        return
-
-    view_expenses(filtered)
+        print("No quotes were extracted.")
 
 
-def category_summary():
-    expenses = read_expenses()
-
-    if not expenses:
-        print("No expenses available.")
-        return
-
-    totals = defaultdict(float)
-
-    for expense in expenses:
-        totals[expense["category"]] += expense["amount"]
-
-    print("\n--- Category Summary ---")
-    print(f"{'Category':<20} {'Total (₹)':>15}")
-    print("-" * 37)
-
-    for category, total in sorted(totals.items()):
-        print(f"{category:<20} {total:>15.2f}")
-
-    grand_total = sum(totals.values())
-
-    print("-" * 37)
-    print(f"{'Grand Total':<20} {grand_total:>15.2f}")
-
-
-def main():
-    create_file()
-
-    while True:
-        print("\n========== EXPENSE TRACKER ==========")
-        print("1. Add Expense")
-        print("2. View All Expenses")
-        print("3. Filter Expenses")
-        print("4. Category Summary")
-        print("5. Exit")
-
-        choice = input("\nEnter your choice (1-5): ")
-
-        if choice == "1":
-            add_expense()
-
-        elif choice == "2":
-            view_expenses()
-
-        elif choice == "3":
-            filter_expenses()
-
-        elif choice == "4":
-            category_summary()
-
-        elif choice == "5":
-            print("Thank you for using Expense Tracker!")
-            break
-
-        else:
-            print("Invalid choice. Please try again.")
-
-
+# Program execution
 if __name__ == "__main__":
     main()
